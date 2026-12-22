@@ -1,0 +1,42 @@
+Return-Path: <bounce@spamrelay.ru>
+Received: from mx3.spamrelay.ru (mx3.spamrelay.ru [203.0.113.44])
+	by mail.example-corp.com with ESMTPS id 4F2A1B
+	for <analyst@example-corp.com>; Thu, 3 Dec 2026 09:12:41 +0100
+Received: from smtp.mailrelay.ru (smtp.mailrelay.ru [198.51.100.23])
+	by mx3.spamrelay.ru with ESMTP id 88AC1
+	for <analyst@example-corp.com>; Thu, 3 Dec 2026 09:12:38 +0100
+Received: from localhost (unknown [192.0.2.19])
+	by smtp.mailrelay.ru with ESMTPA id 77FF0
+	for <analyst@example-corp.com>; Thu, 3 Dec 2026 09:12:35 +0100
+Authentication-Results: mx3.spamrelay.ru;
+	spf=fail (sender IP is 192.0.2.19) smtp.mailfrom=spamrelay.ru;
+	dkim=none;
+	dmarc=fail action=none header.from=micros0ft-support.com
+From: "Microsoft 365 Security" <security@micros0ft-support.com>
+Reply-To: <account-verify@mailbox-verify.net>
+To: analyst@example-corp.com
+Subject: Action Required: Your mailbox storage is full
+Date: Thu, 3 Dec 2026 09:12:30 +0100
+Message-ID: <20261203091230.77FF0@mailrelay.ru>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-1"
+
+--BOUNDARY-1
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<p>Dear user,</p>
+<p>Your mailbox has exceeded its storage limit. To avoid losing access,
+please re-validate your account within 24 hours.</p>
+<p><a href="http://micros0ft-support.com/owa/auth/verify?session=8842">Re-validate my mailbox</a></p>
+<p>Alternatively visit <a href="https://bit.ly/3xFakeLink">the help centre</a>.</p>
+<p>Regards,<br>Microsoft 365 Security Team</p>
+</body></html>
+
+--BOUNDARY-1
+Content-Type: application/octet-stream; name="Secure_Message.pdf.exe"
+Content-Disposition: attachment; filename="Secure_Message.pdf.exe"
+Content-Transfer-Encoding: base64
+
+TVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+--BOUNDARY-1--

@@ -1,0 +1,23 @@
+# sample emails may contain real addresses — keep them local
+*.eml
+*.msg
+!samples/*.example.eml
+
+# lab artifacts
+*.pcap
+*.pcapng
+*.evtx
+*.zip
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
