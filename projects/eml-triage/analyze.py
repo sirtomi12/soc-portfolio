@@ -32,6 +32,18 @@ def show_headers(msg) -> None:
         print(f"{name:12}: {msg.get(name, '(missing)')}")
 
 
+def show_received_chain(msg) -> None:
+    headers = list(reversed(msg.get_all("Received", [])))
+    print("\nReceived chain (oldest first):")
+    if not headers:
+        print("  (none)")
+        return
+    for index, header in enumerate(headers, start=1):
+        print(f"  [{index}] {' '.join(header.split())}")
+
+
+
+
 def show_auth_results(msg) -> None:
     results = get_auth_verdicts(msg)
     print("\nAuthentication:")
@@ -49,6 +61,7 @@ def main() -> int:
 
     print(f"File: {path}")
     show_headers(msg)
+    show_received_chain(msg)
     show_auth_results(msg)
     return 0
 
