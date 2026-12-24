@@ -1,0 +1,137 @@
+# eml-triage — study and explanation notes
+
+## One sentence
+
+A small Python tool that reads a suspicious email file and prints the first clues a SOC analyst checks: headers, SPF/DKIM/DMARC, the Received chain, URLs, and attachments.
+
+## What it is not
+
+It is not a virus scanner or a final verdict. It is a triage aid. A human analyst still checks the gateway logs, expands URLs in a sandbox, and inspects attachments.
+
+## The flow
+
+1. Read the raw `.eml` with Python's standard `email` parser.
+2. Print the main headers.
+3. Read `Authentication-Results` and extract SPF, DKIM, and DMARC verdicts.
+4. Print the `Received` chain oldest-first.
+5. Walk the text and HTML parts and extract URLs.
+6. Defang the URLs so they are safe to share.
+7. Walk the MIME parts and list attachments.
+8. Flag dangerous double extensions.
+
+## Key ideas
+
+### SPF, DKIM, DMARC
+
+- **SPF** checks whether the sending IP is allowed to send mail for the envelope domain.
+- **DKIM** checks whether the message has a valid cryptographic signature.
+- **DMARC** requires SPF or DKIM to pass in alignment with the visible From domain, and sets a policy.
+
+In this sample:
+
+```text
+SPF   fail
+DKIM  none
+DMARC fail
+```
+
+That means the sender failed authentication. It is evidence, not proof by itself.
+
+### Received chain
+
+`Received` headers are added by mail servers as the message travels. The file stores them newest-first, so the tool reverses them to show the path oldest-first.
+
+The sample shows three hops involving `192.0.2.19`, `198.51.100.23`, and `203.0.113.44`. Those are reserved example IPs, because the sample is synthetic.
+
+### Defanging
+
+A URL is defanged by changing `http` to `hxxp` and `.` to `[.]`. This stops the link from being clickable in a ticket, chat, or report.
+
+Example:
+
+```text
+hxxp://micros0ft-support[.]com/owa/auth/verify?session=8842
+```
+
+### Double extensions
+
+A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real extension is `.exe`. On systems that hide known extensions, the user may only see `Secure_Message.pdf`. The tool flags filenames that end in a dangerous extension and contain more than one dot.
+
+## Code map
+
+| Function | Job |
+|---|---|
+| `load_message` | Parse the `.eml` file. |
+| `get_auth_verdicts` | Extract SPF/DKIM/DMARC values from `Authentication-Results`. |
+| `show_headers` | Print the main headers. |
+| `show_received_chain` | Print Received headers oldest-first. |
+| `get_urls` | Extract URLs from text and HTML parts. |
+| `defang` | Make a URL safe to share. |
+| `show_urls` | Print the defanged URLs. |
+| `get_attachments` | List attachment metadata. |
+| `is_double_extension` | Flag a dangerous filename pattern. |
+| `show_attachments` | Print attachments and flags. |
+
+## Why the design choices were made
+
+- **Standard library only.** It runs anywhere without installing packages.
+- **Read `Authentication-Results` instead of performing the checks.** The receiving mail server already performed them; the tool reports what the server recorded.
+- **Show the Received chain oldest-first.** That matches the direction the email travelled and is easier to reason about.
+- **Defang URLs in output.** Analysts copy output into tickets and chats.
+- **Flag double extensions rather than blocking.** The tool informs the analyst; it does not take action.
+
+## Limitations
+
+- It trusts the `Authentication-Results` header provided by the mail server.
+- It does not resolve or expand URLs.
+- It does not open or detonate attachments.
+- It does not calculate file hashes.
+- The current `get_auth_verdicts` keeps one verdict per mechanism; multiple `Authentication-Results` headers are not fully handled.
+- The sample is synthetic.
+
+## How to explain it in an interview
+
+**30-second version:**
+
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, extracts SPF/DKIM/DMARC verdicts from the Authentication-Results header, walks the Received chain, extracts and defangs URLs, and lists attachments while flagging double extensions. I also wrote five tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
+
+**Short demo:**
+
+```bash
+python3 projects/eml-triage/analyze.py samples/phish.example.eml
+python3 projects/eml-triage/test_analyze.py -v
+```
+
+When you demo it, point at:
+
+1. The From domain and Reply-To mismatch.
+2. The SPF/DKIM/DMARC results.
+3. One suspicious URL, defanged.
+4. The `Secure_Message.pdf.exe` double-extension flag.
+5. The passing tests.
+
+## Likely questions and answers
+
+**Why not use a third-party email library?**
+
+The standard library covers the parsing needs for this version. It keeps the tool dependency-free and easy to run anywhere.
+
+**Why read Authentication-Results instead of checking SPF/DKIM/DMARC yourself?**
+
+The receiving server performs those checks against the sender's DNS and records the result. Implementing SPF and DKIM from scratch would be unnecessary and error-prone for a triage helper.
+
+**Why reverse the Received chain?**
+
+The headers are added as the message travels, so the file order is newest-first. Reversing gives the analyst the path in chronological order.
+
+**Why defang URLs?**
+
+Analysts share findings in tickets and chats. Defanging prevents accidental clicks.
+
+**What would you add next?**
+
+JSON output, attachment hashes, safe URL expansion, and tests against more labelled samples.
+
+## Honest note
+
+This project was developed in small steps with AI assistance for scaffolding and explanation. Every feature listed here was run against the sample and covered by the test suite. Before presenting it, be able to explain the flow and the limitations above.
