@@ -10,6 +10,7 @@ from email.parser import BytesParser
 
 HEADERS = ("From", "To", "Subject", "Reply-To", "Return-Path")
 AUTH_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.IGNORECASE)
+URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
 
 
 def load_message(path: str):
@@ -42,6 +43,42 @@ def show_received_chain(msg) -> None:
         print(f"  [{index}] {' '.join(header.split())}")
 
 
+def get_urls(msg) -> list[str]:
+    urls: list[str] = []
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        if part.get_content_type() not in {"text/plain", "text/html"}:
+            continue
+        try:
+            body = part.get_content()
+        except Exception:
+            continue
+        for url in URL_RE.findall(body):
+            cleaned = url.strip().rstrip(".,;:)]}\"'")
+            if cleaned and cleaned not in urls:
+                urls.append(cleaned)
+    return urls
+
+
+def defang(url: str) -> str:
+    return (
+        url.replace("https://", "hxxps://")
+        .replace("http://", "hxxp://")
+        .replace(".", "[.]")
+    )
+
+
+def show_urls(msg) -> None:
+    urls = get_urls(msg)
+    print("\nURLs (defanged):")
+    if not urls:
+        print("  (none)")
+        return
+    for index, url in enumerate(urls, start=1):
+        print(f"  [{index}] {defang(url)}")
+
+
 
 
 def show_auth_results(msg) -> None:
@@ -63,6 +100,7 @@ def main() -> int:
     show_headers(msg)
     show_received_chain(msg)
     show_auth_results(msg)
+    show_urls(msg)
     return 0
 
 
