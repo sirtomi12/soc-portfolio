@@ -11,6 +11,10 @@ from email.parser import BytesParser
 HEADERS = ("From", "To", "Subject", "Reply-To", "Return-Path")
 AUTH_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.IGNORECASE)
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+DANGEROUS_EXTENSIONS = {
+    ".exe", ".scr", ".js", ".vbs", ".bat", ".cmd",
+    ".com", ".pif", ".jar", ".ps1", ".hta", ".lnk",
+}
 
 
 def load_message(path: str):
@@ -79,6 +83,46 @@ def show_urls(msg) -> None:
         print(f"  [{index}] {defang(url)}")
 
 
+def get_attachments(msg) -> list[dict]:
+    attachments = []
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        filename = part.get_filename()
+        if not filename:
+            continue
+        payload = part.get_payload(decode=True) or b""
+        attachments.append(
+            {
+                "filename": filename,
+                "content_type": part.get_content_type(),
+                "size": len(payload),
+            }
+        )
+    return attachments
+
+
+def is_double_extension(filename: str) -> bool:
+    lower = filename.lower()
+    if lower.count(".") < 2:
+        return False
+    return any(lower.endswith(ext) for ext in DANGEROUS_EXTENSIONS)
+
+
+def show_attachments(msg) -> None:
+    attachments = get_attachments(msg)
+    print("\nAttachments:")
+    if not attachments:
+        print("  (none)")
+        return
+    for index, item in enumerate(attachments, start=1):
+        flag = " [DOUBLE EXTENSION]" if is_double_extension(item["filename"]) else ""
+        print(
+            f"  [{index}] {item['filename']} "
+            f"({item['content_type']}, {item['size']} bytes){flag}"
+        )
+
+
 
 
 def show_auth_results(msg) -> None:
@@ -101,6 +145,7 @@ def main() -> int:
     show_received_chain(msg)
     show_auth_results(msg)
     show_urls(msg)
+    show_attachments(msg)
     return 0
 
 
