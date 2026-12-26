@@ -33,16 +33,23 @@ Run the tests:
 python3 projects/eml-triage/test_analyze.py -v
 ```
 
+## Tools and playbooks
+
+- [header_parser.py](tools/header_parser.py) — standalone `.eml` triage script; see the [tools README](tools/README.md).
+- [Phishing triage playbook](playbooks/phishing-triage.md)
+- [Writeup template](templates/writeup-template.md)
+
 ## Status
 
 | Project | Status |
 |---|---|
 | Phishing `.eml` analyzer | Completed; 5 tests passing |
+| `header_parser.py` tool | Working; runs on the sample |
 | Sigma detection rules | Drafted; telemetry testing pending |
 | Wazuh + Sysmon detection lab | Planned / in progress |
 | Detection tuning evaluation | Next |
 
-Only the completed project is published here. Drafts are added after they are tested and documented.
+Completed work and runnable tools are published here. Detection-rule drafts stay in my local notes until I have tested them and written the tuning notes.
 
 ## Approach
 
