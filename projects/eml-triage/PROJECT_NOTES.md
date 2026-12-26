@@ -121,7 +121,7 @@ Each finding has a severity. The verdict hint is HIGH if there is any high findi
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON. I wrote ten tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON. I wrote twelve tests to make sure the behavior stays correct, including benign and forwarded messages to check for false positives. It is a triage aid, not a final verdict.
 
 **Short demo:**
 
@@ -160,7 +160,7 @@ Analysts share findings in tickets and chats. Defanging prevents accidental clic
 
 **What would you add next?**
 
-Safe URL expansion and tests against more labelled samples.
+Bulk mode (a folder of `.eml` files to CSV/JSON), a GitHub Actions test workflow, and then safe URL expansion.
 
 ## Honest note
 

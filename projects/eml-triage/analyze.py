@@ -282,11 +282,21 @@ def get_findings(msg) -> list[tuple[str, str]]:
                 "verified from this file alone.",
             )
         )
+    dmarc_passed = get_auth_verdicts(msg).get("dmarc") == "pass"
     for mechanism, verdicts in auth.items():
         if any(verdict in AUTH_FAILURES for verdict in verdicts):
-            findings.append(
-                (HIGH, f"{mechanism.upper()} did not pass: {', '.join(verdicts)}")
-            )
+            if dmarc_passed and mechanism in {"spf", "dkim"}:
+                findings.append(
+                    (
+                        MEDIUM,
+                        f"{mechanism.upper()} did not pass: {', '.join(verdicts)} "
+                        "(DMARC passed — check if forwarded).",
+                    )
+                )
+            else:
+                findings.append(
+                    (HIGH, f"{mechanism.upper()} did not pass: {', '.join(verdicts)}")
+                )
         elif all(verdict == "none" for verdict in verdicts):
             findings.append(
                 (MEDIUM, f"{mechanism.upper()} not present — no signature to verify.")

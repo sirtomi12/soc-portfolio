@@ -1,0 +1,26 @@
+Return-Path: <bounce@lists.example.net>
+Received: from lists.example.net (lists.example.net [198.51.100.50])
+	by mx.example-corp.com with ESMTPS id 9D4E5F
+	for <analyst@example-corp.com>; Fri, 11 Dec 2026 10:15:04 +0100
+Received: from mail.example-partner.com (mail.example-partner.com [203.0.113.25])
+	by lists.example.net with ESMTP id 2B7C8D
+	for <analyst@example-corp.com>; Fri, 11 Dec 2026 10:15:02 +0100
+Authentication-Results: mx.example-corp.com;
+	spf=fail smtp.mailfrom=lists.example.net;
+	dkim=pass header.d=example-partner.com;
+	dmarc=pass header.from=example-partner.com
+From: "Sam" <sam@example-partner.com>
+Reply-To: <sam@example-partner.com>
+To: analyst@example-corp.com
+Subject: Re: Project update
+Date: Fri, 11 Dec 2026 10:14:55 +0100
+Message-ID: <20261211101455.55555@example-partner.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Forwarding this from the list archive in case you missed it.
+
+Thanks,
+Sam

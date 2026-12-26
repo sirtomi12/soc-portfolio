@@ -44,7 +44,7 @@ python3 projects/eml-triage/test_analyze.py -v
 
 | Project | Status |
 |---|---|
-| Phishing `.eml` analyzer | Completed; 10 tests passing |
+| Phishing `.eml` analyzer | Completed; 12 tests passing |
 | Sigma detection rules | Drafted; telemetry testing pending |
 | Wazuh + Sysmon detection lab | Planned / in progress |
 | Detection tuning evaluation | Next |

@@ -9,6 +9,8 @@ from pathlib import Path
 import analyze
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "phish.example.eml"
+BENIGN = Path(__file__).resolve().parents[2] / "samples" / "benign.example.eml"
+FORWARDED = Path(__file__).resolve().parents[2] / "samples" / "forwarded-legit.example.eml"
 
 
 class TestEmlTriage(unittest.TestCase):
@@ -91,6 +93,27 @@ class TestEmlTriage(unittest.TestCase):
         results = analyze.get_auth_results(msg)
         self.assertEqual(results["spf"], ["fail", "pass"])
         self.assertIn("https://bad.example/x", analyze.get_urls(msg))
+
+    def test_benign_sample_stays_low(self):
+        msg = analyze.load_message(str(BENIGN))
+        report = analyze.build_report(msg, str(BENIGN))
+        self.assertEqual(report["verdict_hint"], "LOW")
+        self.assertFalse(any(item["severity"] == "HIGH" for item in report["findings"]))
+
+    def test_forwarded_sample_is_not_high(self):
+        msg = analyze.load_message(str(FORWARDED))
+        report = analyze.build_report(msg, str(FORWARDED))
+        self.assertNotEqual(report["verdict_hint"], "HIGH")
+        self.assertEqual(report["verdict_hint"], "MEDIUM")
+        self.assertFalse(any(item["severity"] == "HIGH" for item in report["findings"]))
+        self.assertTrue(
+            any(
+                item["severity"] == "MEDIUM"
+                and "SPF did not pass" in item["detail"]
+                and "DMARC passed" in item["detail"]
+                for item in report["findings"]
+            )
+        )
 
 
 if __name__ == "__main__":

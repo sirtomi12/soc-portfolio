@@ -4,7 +4,7 @@ A small Python tool for first-pass phishing email triage.
 
 It reads a suspicious `.eml` and prints the clues an analyst checks first: headers, SPF/DKIM/DMARC results, the Received chain, URLs, and attachments.
 
-**Status:** working; 10 tests passing. Uses only the Python standard library.
+**Status:** working; 12 tests passing. Uses only the Python standard library.
 
 ## What it prints
 
@@ -77,7 +77,7 @@ Verdict hint: HIGH
 python3 projects/eml-triage/test_analyze.py -v
 ```
 
-The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged.
+The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite now includes a benign message and a forwarded message where SPF fails while DKIM and DMARC pass.
 
 ## How it works
 
@@ -89,6 +89,10 @@ The tests check authentication verdicts, the Received chain and its parsed hops,
 6. `is_double_extension` flags filenames with a dangerous final extension and more than one dot.
 7. `get_findings` applies header, authentication, link and attachment heuristics; `get_verdict_hint` rolls them into LOW/MEDIUM/HIGH.
 8. `build_report` turns the parsed data into a dictionary; `--json` prints it as JSON.
+
+## False positives
+
+Forwarded mail often fails SPF because the forwarding server is not in the original domain's SPF record. If DKIM and DMARC still pass, the tool reports the SPF/DKIM failure at MEDIUM with a note instead of treating it as HIGH. `samples/benign.example.eml` should stay LOW; `samples/forwarded-legit.example.eml` should stay at MEDIUM or below. The verdict hint is still advisory.
 
 ## Limitations
 
@@ -102,8 +106,10 @@ This is a triage aid, not a verdict.
 
 ## Next steps
 
+- Add bulk mode (analyse a folder and output CSV/JSON)
+- Add a GitHub Actions workflow to run the tests on every push
 - Add URL expansion through a safe service
-- Test the parser against more labelled samples
+- Keep adding labelled samples for edge cases
 
 ## Ground rules
 
