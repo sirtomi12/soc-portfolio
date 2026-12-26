@@ -14,7 +14,8 @@ A dependency-free Python tool that reads a suspicious `.eml` and prints the clue
 - SPF, DKIM, and DMARC verdicts,
 - the Received chain, oldest first,
 - defanged URLs,
-- attachments, with dangerous double extensions flagged.
+- attachments, with SHA-256 hashes and dangerous double extensions flagged,
+- optional JSON output.
 
 - [Project README](projects/eml-triage/README.md)
 - [Analyzer code](projects/eml-triage/analyze.py)
@@ -43,7 +44,7 @@ python3 projects/eml-triage/test_analyze.py -v
 
 | Project | Status |
 |---|---|
-| Phishing `.eml` analyzer | Completed; 5 tests passing |
+| Phishing `.eml` analyzer | Completed; 7 tests passing |
 | `header_parser.py` tool | Working; runs on the sample |
 | Sigma detection rules | Drafted; telemetry testing pending |
 | Wazuh + Sysmon detection lab | Planned / in progress |

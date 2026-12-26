@@ -1,5 +1,6 @@
 """Tests for the eml-triage analyzer."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -36,6 +37,27 @@ class TestEmlTriage(unittest.TestCase):
     def test_ordinary_files_are_not_flagged(self):
         self.assertFalse(analyze.is_double_extension("report.pdf"))
         self.assertFalse(analyze.is_double_extension("data.zip"))
+
+    def test_attachment_hashes_are_calculated(self):
+        attachments = analyze.get_attachments(self.msg)
+        secure = next(
+            item for item in attachments if item["filename"] == "Secure_Message.pdf.exe"
+        )
+        self.assertEqual(
+            secure["sha256"],
+            "e26cf1e145466d06c701aaa901fdc0995c1d452a12bffb401d6e463067edeb62",
+        )
+
+    def test_json_report_contains_expected_fields(self):
+        report = analyze.build_report(self.msg, str(SAMPLE))
+        self.assertEqual(report["headers"]["Return-Path"], "<bounce@spamrelay.ru>")
+        self.assertEqual(report["authentication"]["spf"], "fail")
+        self.assertEqual(
+            report["urls"][0]["defanged"],
+            "hxxp://micros0ft-support[.]com/owa/auth/verify?session=8842",
+        )
+        self.assertEqual(report["attachments"][0]["sha256"][:8], "e26cf1e1")
+        self.assertIn('"file"', json.dumps(report))
 
 
 if __name__ == "__main__":

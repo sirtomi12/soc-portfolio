@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import re
 import sys
 from email import policy
@@ -38,13 +41,18 @@ def show_headers(msg) -> None:
 
 
 def show_received_chain(msg) -> None:
-    headers = list(reversed(msg.get_all("Received", [])))
+    headers = get_received_chain(msg)
     print("\nReceived chain (oldest first):")
     if not headers:
         print("  (none)")
         return
     for index, header in enumerate(headers, start=1):
-        print(f"  [{index}] {' '.join(header.split())}")
+        print(f"  [{index}] {header}")
+
+
+def get_received_chain(msg) -> list[str]:
+    """Return the Received headers oldest-first, whitespace folded."""
+    return [" ".join(header.split()) for header in reversed(msg.get_all("Received", []))]
 
 
 def get_urls(msg) -> list[str]:
@@ -97,6 +105,8 @@ def get_attachments(msg) -> list[dict]:
                 "filename": filename,
                 "content_type": part.get_content_type(),
                 "size": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "double_extension": is_double_extension(filename),
             }
         )
     return attachments
@@ -116,11 +126,12 @@ def show_attachments(msg) -> None:
         print("  (none)")
         return
     for index, item in enumerate(attachments, start=1):
-        flag = " [DOUBLE EXTENSION]" if is_double_extension(item["filename"]) else ""
+        flag = " [DOUBLE EXTENSION]" if item["double_extension"] else ""
         print(
             f"  [{index}] {item['filename']} "
             f"({item['content_type']}, {item['size']} bytes){flag}"
         )
+        print(f"      sha256: {item['sha256']}")
 
 
 
@@ -132,15 +143,58 @@ def show_auth_results(msg) -> None:
         print(f"  {name.upper():5} {results.get(name, 'missing')}")
 
 
+def build_report(msg, path: str) -> dict:
+    """Return a JSON-serialisable report for the message."""
+    auth = get_auth_verdicts(msg)
+    headers = {}
+    for name in HEADERS:
+        value = msg.get(name)
+        headers[name] = str(value) if value is not None else None
+    return {
+        "file": path,
+        "headers": headers,
+        "authentication": {
+            name: auth.get(name, "missing") for name in ("spf", "dkim", "dmarc")
+        },
+        "received_chain": get_received_chain(msg),
+        "urls": [
+            {"raw": url, "defanged": defang(url)} for url in get_urls(msg)
+        ],
+        "attachments": [
+            {
+                "filename": item["filename"],
+                "content_type": item["content_type"],
+                "size_bytes": item["size"],
+                "sha256": item["sha256"],
+                "double_extension": item["double_extension"],
+            }
+            for item in get_attachments(msg)
+        ],
+    }
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"Usage: {sys.argv[0]} FILE.eml")
+    parser = argparse.ArgumentParser(
+        description="Read an .eml and print first-pass phishing triage fields."
+    )
+    parser.add_argument("path", help="path to the .eml file")
+    parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    args = parser.parse_args()
+
+    try:
+        msg = load_message(args.path)
+    except FileNotFoundError:
+        print(f"Error: file not found: {args.path}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"Error: could not parse message: {exc}", file=sys.stderr)
         return 1
 
-    path = sys.argv[1]
-    msg = load_message(path)
+    if args.json:
+        print(json.dumps(build_report(msg, args.path), indent=2))
+        return 0
 
-    print(f"File: {path}")
+    print(f"File: {args.path}")
     show_headers(msg)
     show_received_chain(msg)
     show_auth_results(msg)

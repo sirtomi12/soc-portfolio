@@ -16,8 +16,9 @@ It is not a virus scanner or a final verdict. It is a triage aid. A human analys
 4. Print the `Received` chain oldest-first.
 5. Walk the text and HTML parts and extract URLs.
 6. Defang the URLs so they are safe to share.
-7. Walk the MIME parts and list attachments.
+7. Walk the MIME parts, list attachments, and compute their SHA-256 hashes.
 8. Flag dangerous double extensions.
+9. Optionally return the whole report as JSON for scripts.
 
 ## Key ideas
 
@@ -57,6 +58,10 @@ hxxp://micros0ft-support[.]com/owa/auth/verify?session=8842
 
 A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real extension is `.exe`. On systems that hide known extensions, the user may only see `Secure_Message.pdf`. The tool flags filenames that end in a dangerous extension and contain more than one dot.
 
+### Attachment hashes
+
+The decoded attachment bytes are hashed with SHA-256. That gives a stable fingerprint I can look up in threat-intelligence tools without sending the whole message. It does not tell me whether the file is malicious by itself — it is an identifier, not a verdict.
+
 ## Code map
 
 | Function | Job |
@@ -64,13 +69,15 @@ A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real 
 | `load_message` | Parse the `.eml` file. |
 | `get_auth_verdicts` | Extract SPF/DKIM/DMARC values from `Authentication-Results`. |
 | `show_headers` | Print the main headers. |
+| `get_received_chain` | Return the Received headers oldest-first. |
 | `show_received_chain` | Print Received headers oldest-first. |
 | `get_urls` | Extract URLs from text and HTML parts. |
 | `defang` | Make a URL safe to share. |
 | `show_urls` | Print the defanged URLs. |
-| `get_attachments` | List attachment metadata. |
+| `get_attachments` | List attachment metadata and SHA-256 hashes. |
 | `is_double_extension` | Flag a dangerous filename pattern. |
-| `show_attachments` | Print attachments and flags. |
+| `show_attachments` | Print attachments, hashes, and flags. |
+| `build_report` | Build a JSON-serialisable report. |
 
 ## Why the design choices were made
 
@@ -85,7 +92,7 @@ A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real 
 - It trusts the `Authentication-Results` header provided by the mail server.
 - It does not resolve or expand URLs.
 - It does not open or detonate attachments.
-- It does not calculate file hashes.
+- It does not execute attachments; it only hashes them.
 - The current `get_auth_verdicts` keeps one verdict per mechanism; multiple `Authentication-Results` headers are not fully handled.
 - The sample is synthetic.
 
@@ -93,12 +100,13 @@ A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real 
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, extracts SPF/DKIM/DMARC verdicts from the Authentication-Results header, walks the Received chain, extracts and defangs URLs, and lists attachments while flagging double extensions. I also wrote five tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, extracts SPF/DKIM/DMARC verdicts from the Authentication-Results header, walks the Received chain, extracts and defangs URLs, and lists attachments with SHA-256 hashes while flagging double extensions. The report can also be printed as JSON. I wrote seven tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
 
 **Short demo:**
 
 ```bash
 python3 projects/eml-triage/analyze.py samples/phish.example.eml
+python3 projects/eml-triage/analyze.py samples/phish.example.eml --json
 python3 projects/eml-triage/test_analyze.py -v
 ```
 
@@ -108,7 +116,8 @@ When you demo it, point at:
 2. The SPF/DKIM/DMARC results.
 3. One suspicious URL, defanged.
 4. The `Secure_Message.pdf.exe` double-extension flag.
-5. The passing tests.
+5. The attachment SHA-256 hash and the JSON report.
+6. The passing tests.
 
 ## Likely questions and answers
 
@@ -130,7 +139,7 @@ Analysts share findings in tickets and chats. Defanging prevents accidental clic
 
 **What would you add next?**
 
-JSON output, attachment hashes, safe URL expansion, and tests against more labelled samples.
+Safe URL expansion, more labelled samples, and richer header mismatch checks.
 
 ## Honest note
 
