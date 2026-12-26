@@ -10,14 +10,40 @@ import re
 import sys
 from email import policy
 from email.parser import BytesParser
+from email.utils import getaddresses
+from html.parser import HTMLParser
+from urllib.parse import urlparse
 
 HEADERS = ("From", "To", "Subject", "Reply-To", "Return-Path")
-AUTH_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)", re.IGNORECASE)
-URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+AUTH_RE = re.compile(
+    r"\b(spf|dkim|dmarc|compauth|arc)\s*=\s*([a-z]+)", re.IGNORECASE
+)
+URL_RE = re.compile(r"""https?://[^\s<>"')]+""", re.IGNORECASE)
 DANGEROUS_EXTENSIONS = {
     ".exe", ".scr", ".js", ".vbs", ".bat", ".cmd",
     ".com", ".pif", ".jar", ".ps1", ".hta", ".lnk",
 }
+IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+FROM_HOP_RE = re.compile(r"\bfrom\s+([^\s;()]+)", re.IGNORECASE)
+ARCHIVE_OR_EXECUTABLE_TYPES = {"application/zip", "application/x-msdownload"}
+AUTH_FAILURES = {"fail", "softfail", "temperror", "permerror"}
+
+HIGH, MEDIUM, INFO = "HIGH", "MEDIUM", "INFO"
+
+
+class LinkExtractor(HTMLParser):
+    """Pull hrefs out of an HTML part."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "a":
+            return
+        for name, value in attrs:
+            if name.lower() == "href" and value:
+                self.hrefs.append(value.strip())
 
 
 def load_message(path: str):
@@ -26,18 +52,65 @@ def load_message(path: str):
         return BytesParser(policy=policy.default).parse(fh)
 
 
-def get_auth_verdicts(msg):
-    """Return SPF/DKIM/DMARC verdicts from Authentication-Results."""
-    results = {}
+def get_auth_results(msg) -> dict[str, list[str]]:
+    """Collect every SPF/DKIM/DMARC-style verdict from all auth headers."""
+    results: dict[str, list[str]] = {}
     for header in msg.get_all("Authentication-Results", []):
         for name, verdict in AUTH_RE.findall(header):
-            results[name.lower()] = verdict.lower()
+            results.setdefault(name.lower(), []).append(verdict.lower())
     return results
+
+
+def get_auth_verdicts(msg) -> dict[str, str]:
+    """Return the last verdict for each mechanism (kept for compatibility)."""
+    return {
+        name: verdicts[-1]
+        for name, verdicts in get_auth_results(msg).items()
+        if verdicts
+    }
+
+
+def first_address(header_value) -> tuple[str, str]:
+    """Return (display_name, address) from a header like 'Bob <bob@x.com>'."""
+    if not header_value:
+        return "", ""
+    try:
+        name, addr = getaddresses([str(header_value)])[0]
+    except IndexError:
+        return "", ""
+    return name.strip(), (addr or "").strip().lower()
+
+
+def domain_of(address: str) -> str:
+    """Return the domain part of an address, lowercased."""
+    if "@" not in address:
+        return ""
+    return address.rsplit("@", 1)[1].strip().lower().strip(">")
 
 
 def show_headers(msg) -> None:
     for name in HEADERS:
         print(f"{name:12}: {msg.get(name, '(missing)')}")
+
+
+def get_received_chain(msg) -> list[str]:
+    """Return the Received headers oldest-first, whitespace folded."""
+    return [" ".join(header.split()) for header in reversed(msg.get_all("Received", []))]
+
+
+def get_received_hops(msg) -> list[dict[str, object]]:
+    """Return the Received chain oldest-first with the sender and IPs parsed out."""
+    hops = []
+    for raw in reversed(msg.get_all("Received", [])):
+        match = FROM_HOP_RE.search(raw)
+        hops.append(
+            {
+                "from": match.group(1) if match else "?",
+                "ips": list(dict.fromkeys(IP_RE.findall(raw))),
+                "raw": " ".join(raw.split()),
+            }
+        )
+    return hops
 
 
 def show_received_chain(msg) -> None:
@@ -50,26 +123,36 @@ def show_received_chain(msg) -> None:
         print(f"  [{index}] {header}")
 
 
-def get_received_chain(msg) -> list[str]:
-    """Return the Received headers oldest-first, whitespace folded."""
-    return [" ".join(header.split()) for header in reversed(msg.get_all("Received", []))]
-
-
 def get_urls(msg) -> list[str]:
+    """Extract HTTP(S) URLs from text and HTML parts, de-duplicated in order."""
     urls: list[str] = []
+
+    def add(url: str) -> None:
+        cleaned = url.strip().rstrip(".,;:)]}\"'")
+        if cleaned and cleaned not in urls:
+            urls.append(cleaned)
+
     for part in msg.walk():
         if part.is_multipart():
             continue
-        if part.get_content_type() not in {"text/plain", "text/html"}:
+        content_type = part.get_content_type()
+        if content_type not in {"text/plain", "text/html"}:
             continue
         try:
             body = part.get_content()
         except Exception:
             continue
+        if content_type == "text/html":
+            parser = LinkExtractor()
+            try:
+                parser.feed(body)
+            except Exception:
+                pass
+            for href in parser.hrefs:
+                if href.lower().startswith(("http://", "https://")):
+                    add(href)
         for url in URL_RE.findall(body):
-            cleaned = url.strip().rstrip(".,;:)]}\"'")
-            if cleaned and cleaned not in urls:
-                urls.append(cleaned)
+            add(url)
     return urls
 
 
@@ -134,18 +217,133 @@ def show_attachments(msg) -> None:
         print(f"      sha256: {item['sha256']}")
 
 
-
-
 def show_auth_results(msg) -> None:
-    results = get_auth_verdicts(msg)
+    results = get_auth_results(msg)
     print("\nAuthentication:")
     for name in ("spf", "dkim", "dmarc"):
-        print(f"  {name.upper():5} {results.get(name, 'missing')}")
+        print(f"  {name.upper():5} {', '.join(results.get(name, ['missing']))}")
+    for name in ("compauth", "arc"):
+        if name in results:
+            print(f"  {name.upper():9} {', '.join(results[name])}")
+
+
+def get_findings(msg) -> list[tuple[str, str]]:
+    """Return (severity, detail) findings from headers, auth, links, and attachments."""
+    findings: list[tuple[str, str]] = []
+
+    from_name, from_addr = first_address(msg.get("From"))
+    reply_name, reply_addr = first_address(msg.get("Reply-To"))
+    return_addr = str(msg.get("Return-Path") or "").strip().strip("<>").lower()
+    message_id = str(msg.get("Message-ID") or "")
+    from_domain = domain_of(from_addr)
+
+    if reply_addr and from_domain and domain_of(reply_addr) != from_domain:
+        findings.append(
+            (
+                HIGH,
+                f"Reply-To domain ({domain_of(reply_addr)}) differs from "
+                f"From domain ({from_domain}).",
+            )
+        )
+    if return_addr and from_domain and domain_of(return_addr) != from_domain:
+        findings.append(
+            (
+                MEDIUM,
+                f"Return-Path ({domain_of(return_addr)}) differs from From "
+                f"domain ({from_domain}). Normal for mailing lists — verify.",
+            )
+        )
+    if message_id and from_domain and "@" in message_id:
+        message_id_domain = message_id.strip("<>").split("@")[-1].strip().lower()
+        if message_id_domain and message_id_domain != from_domain:
+            findings.append(
+                (
+                    MEDIUM,
+                    f"Message-ID domain ({message_id_domain}) does not match "
+                    f"From domain ({from_domain}).",
+                )
+            )
+    if from_name and "@" in from_name:
+        findings.append((MEDIUM, "Display name contains an email address — common spoofing trick."))
+    if from_name and " " in from_name and any(
+        token in from_name.lower()
+        for token in ("support", "security", "admin", "helpdesk", "billing", "payroll")
+    ):
+        findings.append(
+            (INFO, f"Display name impersonates a service function: '{from_name}'.")
+        )
+
+    auth = get_auth_results(msg)
+    if not auth:
+        findings.append(
+            (
+                INFO,
+                "No Authentication-Results header. SPF/DKIM/DMARC can't be "
+                "verified from this file alone.",
+            )
+        )
+    for mechanism, verdicts in auth.items():
+        if any(verdict in AUTH_FAILURES for verdict in verdicts):
+            findings.append(
+                (HIGH, f"{mechanism.upper()} did not pass: {', '.join(verdicts)}")
+            )
+        elif all(verdict == "none" for verdict in verdicts):
+            findings.append(
+                (MEDIUM, f"{mechanism.upper()} not present — no signature to verify.")
+            )
+        elif any(verdict == "pass" for verdict in verdicts):
+            findings.append((INFO, f"{mechanism.upper()} passed."))
+
+    hops = get_received_hops(msg)
+    if len(hops) > 6:
+        findings.append(
+            (MEDIUM, f"Long Received chain ({len(hops)} hops) — possible relay or forwarding.")
+        )
+
+    for attachment in get_attachments(msg):
+        if attachment["double_extension"]:
+            findings.append(
+                (HIGH, f"Attachment uses a double extension: {attachment['filename']}")
+            )
+        if attachment["content_type"] in ARCHIVE_OR_EXECUTABLE_TYPES:
+            findings.append(
+                (MEDIUM, "Attachment is an archive or executable — never open outside a sandbox.")
+            )
+
+    urls = get_urls(msg)
+    hosts = sorted({urlparse(url).netloc.lower() for url in urls if urlparse(url).netloc})
+    if len(hosts) > 5:
+        findings.append(
+            (INFO, f"{len(hosts)} distinct link hosts — verify legitimacy before clicking.")
+        )
+
+    return findings
+
+
+def get_verdict_hint(findings: list[tuple[str, str]]) -> str:
+    highs = sum(1 for level, _ in findings if level == HIGH)
+    mediums = sum(1 for level, _ in findings if level == MEDIUM)
+    if highs:
+        return HIGH
+    if mediums >= 2:
+        return MEDIUM
+    return "LOW"
+
+
+def show_findings(msg) -> None:
+    findings = get_findings(msg)
+    print("\nFindings:")
+    if not findings:
+        print("  (none)")
+    else:
+        for level, detail in findings:
+            print(f"  [{level:<6}] {detail}")
+    print(f"\nVerdict hint: {get_verdict_hint(findings)}")
 
 
 def build_report(msg, path: str) -> dict:
     """Return a JSON-serialisable report for the message."""
-    auth = get_auth_verdicts(msg)
+    findings = get_findings(msg)
     headers = {}
     for name in HEADERS:
         value = msg.get(name)
@@ -153,10 +351,9 @@ def build_report(msg, path: str) -> dict:
     return {
         "file": path,
         "headers": headers,
-        "authentication": {
-            name: auth.get(name, "missing") for name in ("spf", "dkim", "dmarc")
-        },
+        "authentication": get_auth_results(msg),
         "received_chain": get_received_chain(msg),
+        "received_hops": get_received_hops(msg),
         "urls": [
             {"raw": url, "defanged": defang(url)} for url in get_urls(msg)
         ],
@@ -170,6 +367,10 @@ def build_report(msg, path: str) -> dict:
             }
             for item in get_attachments(msg)
         ],
+        "findings": [
+            {"severity": level, "detail": detail} for level, detail in findings
+        ],
+        "verdict_hint": get_verdict_hint(findings),
     }
 
 
@@ -177,12 +378,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Read an .eml and print first-pass phishing triage fields."
     )
-    parser.add_argument("path", help="path to the .eml file")
+    parser.add_argument("path", help="path to the .eml file, or '-' for stdin")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args()
 
     try:
-        msg = load_message(args.path)
+        if args.path == "-":
+            raw = sys.stdin.buffer.read()
+            msg = BytesParser(policy=policy.default).parsebytes(raw)
+        else:
+            msg = load_message(args.path)
     except FileNotFoundError:
         print(f"Error: file not found: {args.path}", file=sys.stderr)
         return 2
@@ -200,6 +405,7 @@ def main() -> int:
     show_auth_results(msg)
     show_urls(msg)
     show_attachments(msg)
+    show_findings(msg)
     return 0
 
 

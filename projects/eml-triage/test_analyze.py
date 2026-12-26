@@ -2,6 +2,8 @@
 
 import json
 import unittest
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 
 import analyze
@@ -51,13 +53,44 @@ class TestEmlTriage(unittest.TestCase):
     def test_json_report_contains_expected_fields(self):
         report = analyze.build_report(self.msg, str(SAMPLE))
         self.assertEqual(report["headers"]["Return-Path"], "<bounce@spamrelay.ru>")
-        self.assertEqual(report["authentication"]["spf"], "fail")
+        self.assertEqual(report["authentication"]["spf"], ["fail"])
         self.assertEqual(
             report["urls"][0]["defanged"],
             "hxxp://micros0ft-support[.]com/owa/auth/verify?session=8842",
         )
         self.assertEqual(report["attachments"][0]["sha256"][:8], "e26cf1e1")
+        self.assertEqual(report["verdict_hint"], "HIGH")
+        self.assertTrue(
+            any("Reply-To domain" in finding["detail"] for finding in report["findings"])
+        )
         self.assertIn('"file"', json.dumps(report))
+
+    def test_findings_flag_header_mismatch(self):
+        findings = analyze.get_findings(self.msg)
+        self.assertTrue(
+            any(
+                level == "HIGH" and "Reply-To domain" in detail
+                for level, detail in findings
+            )
+        )
+
+    def test_received_hops_have_sender_and_ips(self):
+        hops = analyze.get_received_hops(self.msg)
+        self.assertEqual(len(hops), 3)
+        self.assertIn("192.0.2.19", hops[0]["ips"])
+
+    def test_multiple_authentication_headers_and_html_links(self):
+        raw = (
+            b"From: A <a@example.com>\r\n"
+            b"Authentication-Results: mx1; spf=fail; dkim=none\r\n"
+            b"Authentication-Results: mx2; spf=pass\r\n"
+            b"Content-Type: text/html\r\n\r\n"
+            b'<a href="https://bad.example/x">click</a>'
+        )
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        results = analyze.get_auth_results(msg)
+        self.assertEqual(results["spf"], ["fail", "pass"])
+        self.assertIn("https://bad.example/x", analyze.get_urls(msg))
 
 
 if __name__ == "__main__":

@@ -18,7 +18,8 @@ It is not a virus scanner or a final verdict. It is a triage aid. A human analys
 6. Defang the URLs so they are safe to share.
 7. Walk the MIME parts, list attachments, and compute their SHA-256 hashes.
 8. Flag dangerous double extensions.
-9. Optionally return the whole report as JSON for scripts.
+9. Run header, authentication, link, and attachment checks and produce findings.
+10. Optionally return the whole report as JSON for scripts.
 
 ## Key ideas
 
@@ -62,14 +63,31 @@ A filename like `Secure_Message.pdf.exe` tries to look like a PDF, but the real 
 
 The decoded attachment bytes are hashed with SHA-256. That gives a stable fingerprint I can look up in threat-intelligence tools without sending the whole message. It does not tell me whether the file is malicious by itself — it is an identifier, not a verdict.
 
+### Findings and the verdict hint
+
+The tool does not just print fields; it explains why they matter:
+
+- Reply-To or Return-Path domain differs from the From domain
+- Message-ID domain differs from the From domain
+- display name contains an address or impersonates a service function
+- SPF/DKIM/DMARC did not pass or is missing
+- long Received chain
+- double-extension attachment, archive, or executable content type
+- many distinct link hosts
+
+Each finding has a severity. The verdict hint is HIGH if there is any high finding, MEDIUM if there are two or more medium findings, otherwise LOW. It is a triage hint, not a verdict.
+
 ## Code map
 
 | Function | Job |
 |---|---|
 | `load_message` | Parse the `.eml` file. |
-| `get_auth_verdicts` | Extract SPF/DKIM/DMARC values from `Authentication-Results`. |
+| `get_auth_results` | Collect every auth verdict from all `Authentication-Results` headers. |
+| `get_auth_verdicts` | Last verdict per mechanism (compatibility helper). |
+| `first_address` / `domain_of` | Parse address headers and extract domains. |
 | `show_headers` | Print the main headers. |
 | `get_received_chain` | Return the Received headers oldest-first. |
+| `get_received_hops` | Parse the sender and IPs from each hop. |
 | `show_received_chain` | Print Received headers oldest-first. |
 | `get_urls` | Extract URLs from text and HTML parts. |
 | `defang` | Make a URL safe to share. |
@@ -77,6 +95,8 @@ The decoded attachment bytes are hashed with SHA-256. That gives a stable finger
 | `get_attachments` | List attachment metadata and SHA-256 hashes. |
 | `is_double_extension` | Flag a dangerous filename pattern. |
 | `show_attachments` | Print attachments, hashes, and flags. |
+| `get_findings` | Derive severity-tagged findings from the parsed message. |
+| `get_verdict_hint` | Roll findings up into LOW/MEDIUM/HIGH. |
 | `build_report` | Build a JSON-serialisable report. |
 
 ## Why the design choices were made
@@ -93,14 +113,15 @@ The decoded attachment bytes are hashed with SHA-256. That gives a stable finger
 - It does not resolve or expand URLs.
 - It does not open or detonate attachments.
 - It does not execute attachments; it only hashes them.
-- The current `get_auth_verdicts` keeps one verdict per mechanism; multiple `Authentication-Results` headers are not fully handled.
+- `get_auth_verdicts` keeps only the last verdict per mechanism; use `get_auth_results` when all values matter (findings and JSON do).
+- Findings are heuristics; the verdict hint is advisory.
 - The sample is synthetic.
 
 ## How to explain it in an interview
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, extracts SPF/DKIM/DMARC verdicts from the Authentication-Results header, walks the Received chain, extracts and defangs URLs, and lists attachments with SHA-256 hashes while flagging double extensions. The report can also be printed as JSON. I wrote seven tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON. I wrote ten tests to make sure the behavior stays correct. It is a triage aid, not a final verdict.
 
 **Short demo:**
 
@@ -139,8 +160,8 @@ Analysts share findings in tickets and chats. Defanging prevents accidental clic
 
 **What would you add next?**
 
-Safe URL expansion, more labelled samples, and richer header mismatch checks.
+Safe URL expansion and tests against more labelled samples.
 
 ## Honest note
 
-This project was developed in small steps with AI assistance for scaffolding and explanation. Every feature listed here was run against the sample and covered by the test suite. Before presenting it, be able to explain the flow and the limitations above.
+This project was developed in small steps with AI assistance for scaffolding and explanation. Every feature listed here was run against the sample, and the core flow is covered by the test suite. Before presenting it, be able to explain the flow and the limitations above.

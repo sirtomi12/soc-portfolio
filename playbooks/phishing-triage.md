@@ -27,7 +27,7 @@ Record the message ID and the recipient list before doing anything else.
 
 ## 2. Header and authentication analysis (5 min)
 
-Run the message through `tools/header_parser.py`, then confirm by hand:
+Run the message through `projects/eml-triage/analyze.py`, then confirm by hand:
 
 - **SPF** — does the sending IP belong to the From domain? `fail`/`softfail` is
   a strong signal, but forwarding breaks SPF legitimately. Check the Received
