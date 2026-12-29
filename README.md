@@ -1,5 +1,7 @@
 # SOC Portfolio — Blue-Team Detection & Phishing Analysis
 
+[![Tests](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml/badge.svg)](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml)
+
 Hands-on blue-team work, starting with a Python tool for phishing email triage.
 
 All samples are synthetic or intentionally public. No employer, client, or customer data is included.
