@@ -4,7 +4,7 @@ A small Python tool for first-pass phishing email triage.
 
 It reads a suspicious `.eml` and prints the clues an analyst checks first: headers, SPF/DKIM/DMARC results, the Received chain, URLs, and attachments.
 
-**Status:** working; 12 tests passing. Uses only the Python standard library.
+**Status:** working; 15 tests passing. Uses only the Python standard library.
 
 ## What it prints
 
@@ -15,6 +15,7 @@ It reads a suspicious `.eml` and prints the clues an analyst checks first: heade
 - Attachments, with a SHA-256 hash and a flag for dangerous double extensions
 - Header-mismatch, authentication, link and attachment findings with a verdict hint
 - Optional JSON output for scripts and further processing
+- Bulk mode: one summary row per `.eml` file, as CSV or JSON
 
 ## Run
 
@@ -29,6 +30,21 @@ JSON output:
 ```bash
 python3 projects/eml-triage/analyze.py samples/phish.example.eml --json
 ```
+
+Bulk mode for a folder:
+
+```bash
+python3 projects/eml-triage/analyze.py --dir samples/ --csv
+python3 projects/eml-triage/analyze.py --dir samples/ --json
+```
+
+`--dir` defaults to CSV; use `--json` for a JSON array. Each row has:
+
+```text
+file, from, reply_to, spf, dkim, dmarc, verdict_hint, finding_count, attachment_count
+```
+
+If one file cannot be parsed, the tool reports it on stderr and continues with the rest. The exit code is 1 if any file failed.
 
 Example output on the synthetic sample:
 
@@ -77,7 +93,7 @@ Verdict hint: HIGH
 python3 projects/eml-triage/test_analyze.py -v
 ```
 
-The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite now includes a benign message and a forwarded message where SPF fails while DKIM and DMARC pass.
+The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite includes a benign message and a forwarded message where SPF fails while DKIM and DMARC pass. Bulk CSV/JSON output and continuing after a bad file are covered too.
 
 ## How it works
 
@@ -89,6 +105,7 @@ The tests check authentication verdicts, the Received chain and its parsed hops,
 6. `is_double_extension` flags filenames with a dangerous final extension and more than one dot.
 7. `get_findings` applies header, authentication, link and attachment heuristics; `get_verdict_hint` rolls them into LOW/MEDIUM/HIGH.
 8. `build_report` turns the parsed data into a dictionary; `--json` prints it as JSON.
+9. `summarize_report` reduces a report to one row; `run_bulk` walks a directory and writes CSV or JSON. `find_eml_files` only looks at `.eml` files directly inside the directory.
 
 ## False positives
 
@@ -101,12 +118,12 @@ This is a triage aid, not a verdict.
 - It reads the `Authentication-Results` header; it does not perform SPF, DKIM, or DMARC checks itself.
 - It does not resolve or expand URLs.
 - It does not execute attachments; it computes their SHA-256 hashes.
+- Bulk mode is non-recursive and only reads `.eml` files in the directory.
 - The findings are heuristics and the verdict hint is advisory, not a decision.
 - The sample is synthetic. Real investigations should use gateway logs and a sandbox.
 
 ## Next steps
 
-- Add bulk mode (analyse a folder and output CSV/JSON)
 - Add a GitHub Actions workflow to run the tests on every push
 - Add URL expansion through a safe service
 - Keep adding labelled samples for edge cases

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import re
@@ -12,6 +13,7 @@ from email import policy
 from email.parser import BytesParser
 from email.utils import getaddresses
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import urlparse
 
 HEADERS = ("From", "To", "Subject", "Reply-To", "Return-Path")
@@ -29,6 +31,17 @@ ARCHIVE_OR_EXECUTABLE_TYPES = {"application/zip", "application/x-msdownload"}
 AUTH_FAILURES = {"fail", "softfail", "temperror", "permerror"}
 
 HIGH, MEDIUM, INFO = "HIGH", "MEDIUM", "INFO"
+SUMMARY_FIELDS = (
+    "file",
+    "from",
+    "reply_to",
+    "spf",
+    "dkim",
+    "dmarc",
+    "verdict_hint",
+    "finding_count",
+    "attachment_count",
+)
 
 
 class LinkExtractor(HTMLParser):
@@ -384,13 +397,95 @@ def build_report(msg, path: str) -> dict:
     }
 
 
+def summarize_report(report: dict) -> dict:
+    """Return the one-row-per-message summary used by bulk mode."""
+    auth = report["authentication"]
+    return {
+        "file": report["file"],
+        "from": report["headers"].get("From") or "",
+        "reply_to": report["headers"].get("Reply-To") or "",
+        "spf": ", ".join(auth.get("spf", [])) or "missing",
+        "dkim": ", ".join(auth.get("dkim", [])) or "missing",
+        "dmarc": ", ".join(auth.get("dmarc", [])) or "missing",
+        "verdict_hint": report["verdict_hint"],
+        "finding_count": len(report["findings"]),
+        "attachment_count": len(report["attachments"]),
+    }
+
+
+def find_eml_files(directory: str) -> list[Path]:
+    base = Path(directory)
+    return sorted(
+        (
+            path
+            for path in base.iterdir()
+            if path.is_file() and path.suffix.lower() == ".eml"
+        ),
+        key=lambda path: path.name.lower(),
+    )
+
+
+def write_csv(rows: list[dict]) -> None:
+    writer = csv.DictWriter(
+        sys.stdout, fieldnames=SUMMARY_FIELDS, lineterminator="\n"
+    )
+    writer.writeheader()
+    writer.writerows(rows)
+
+
+def run_bulk(directory: str, csv_mode: bool = True) -> int:
+    base = Path(directory)
+    if not base.is_dir():
+        print(f"Error: not a directory: {directory}", file=sys.stderr)
+        return 2
+    files = find_eml_files(directory)
+    if not files:
+        print(f"Error: no .eml files found in {directory}", file=sys.stderr)
+        return 2
+
+    rows = []
+    errors = 0
+    for file in files:
+        try:
+            report = build_report(load_message(str(file)), str(file))
+        except Exception as exc:
+            print(f"Error: {file}: {exc}", file=sys.stderr)
+            errors += 1
+            continue
+        rows.append(summarize_report(report))
+
+    if csv_mode:
+        write_csv(rows)
+    else:
+        print(json.dumps(rows, indent=2))
+    return 1 if errors else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Read an .eml and print first-pass phishing triage fields."
     )
-    parser.add_argument("path", help="path to the .eml file, or '-' for stdin")
+    parser.add_argument(
+        "path", nargs="?", help="path to the .eml file, or '-' for stdin"
+    )
+    parser.add_argument(
+        "--dir", dest="directory", help="analyze every .eml file in this directory"
+    )
+    parser.add_argument(
+        "--csv", action="store_true", help="write one CSV row per message"
+    )
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args()
+
+    if args.directory and args.path:
+        parser.error("use either a path or --dir, not both")
+    if not args.directory and not args.path:
+        parser.error("provide a path or --dir")
+    if args.csv and args.json:
+        parser.error("choose --csv or --json, not both")
+
+    if args.directory:
+        return run_bulk(args.directory, csv_mode=not args.json)
 
     try:
         if args.path == "-":
@@ -405,8 +500,12 @@ def main() -> int:
         print(f"Error: could not parse message: {exc}", file=sys.stderr)
         return 1
 
+    report = build_report(msg, args.path)
+    if args.csv:
+        write_csv([summarize_report(report)])
+        return 0
     if args.json:
-        print(json.dumps(build_report(msg, args.path), indent=2))
+        print(json.dumps(report, indent=2))
         return 0
 
     print(f"File: {args.path}")

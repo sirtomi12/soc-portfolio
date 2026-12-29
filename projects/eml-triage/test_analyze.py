@@ -1,16 +1,26 @@
 """Tests for the eml-triage analyzer."""
 
+import csv
+import io
 import json
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
+from unittest.mock import patch
 
 import analyze
 
-SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "phish.example.eml"
-BENIGN = Path(__file__).resolve().parents[2] / "samples" / "benign.example.eml"
-FORWARDED = Path(__file__).resolve().parents[2] / "samples" / "forwarded-legit.example.eml"
+SAMPLES_DIR = Path(__file__).resolve().parents[2] / "samples"
+SAMPLE = SAMPLES_DIR / "phish.example.eml"
+BENIGN = SAMPLES_DIR / "benign.example.eml"
+FORWARDED = SAMPLES_DIR / "forwarded-legit.example.eml"
+ANALYZE = Path(__file__).with_name("analyze.py")
 
 
 class TestEmlTriage(unittest.TestCase):
@@ -114,6 +124,68 @@ class TestEmlTriage(unittest.TestCase):
                 for item in report["findings"]
             )
         )
+
+    def test_bulk_csv_mode(self):
+        result = subprocess.run(
+            [sys.executable, str(ANALYZE), "--dir", str(SAMPLES_DIR), "--csv"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = list(csv.DictReader(result.stdout.splitlines()))
+        self.assertEqual(len(rows), 3)
+        by_name = {Path(row["file"]).name: row for row in rows}
+        self.assertEqual(by_name["phish.example.eml"]["verdict_hint"], "HIGH")
+        self.assertEqual(by_name["benign.example.eml"]["verdict_hint"], "LOW")
+        self.assertEqual(
+            by_name["forwarded-legit.example.eml"]["verdict_hint"], "MEDIUM"
+        )
+        self.assertEqual(by_name["phish.example.eml"]["spf"], "fail")
+        self.assertEqual(by_name["phish.example.eml"]["finding_count"], "8")
+
+    def test_bulk_json_mode(self):
+        result = subprocess.run(
+            [sys.executable, str(ANALYZE), "--dir", str(SAMPLES_DIR), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(len(data), 3)
+        self.assertIsInstance(data[0]["finding_count"], int)
+        self.assertEqual(
+            {row["verdict_hint"] for row in data}, {"HIGH", "LOW", "MEDIUM"}
+        )
+
+    def test_bulk_continues_after_bad_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            shutil.copy(BENIGN, tmp / "good.eml")
+            (tmp / "bad.eml").write_text("not an email")
+
+            real_loader = analyze.load_message
+
+            def loader(path):
+                if Path(path).name == "bad.eml":
+                    raise ValueError("boom")
+                return real_loader(path)
+
+            out = io.StringIO()
+            err = io.StringIO()
+            with (
+                patch.object(analyze, "load_message", side_effect=loader),
+                redirect_stdout(out),
+                redirect_stderr(err),
+            ):
+                code = analyze.run_bulk(str(tmp), csv_mode=True)
+
+            self.assertEqual(code, 1)
+            self.assertIn("bad.eml", err.getvalue())
+            rows = list(csv.DictReader(out.getvalue().splitlines()))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(Path(rows[0]["file"]).name, "good.eml")
 
 
 if __name__ == "__main__":

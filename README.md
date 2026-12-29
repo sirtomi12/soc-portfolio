@@ -16,7 +16,8 @@ A dependency-free Python tool that reads a suspicious `.eml` and prints the clue
 - defanged URLs,
 - attachments, with SHA-256 hashes and dangerous double extensions flagged,
 - header, authentication, link and attachment findings with a verdict hint,
-- optional JSON output.
+- optional JSON output,
+- bulk mode: a folder of `.eml` files to CSV or JSON.
 
 - [Project README](projects/eml-triage/README.md)
 - [Analyzer code](projects/eml-triage/analyze.py)
@@ -44,7 +45,7 @@ python3 projects/eml-triage/test_analyze.py -v
 
 | Project | Status |
 |---|---|
-| Phishing `.eml` analyzer | Completed; 12 tests passing |
+| Phishing `.eml` analyzer | Completed; 15 tests passing |
 | Sigma detection rules | Drafted; telemetry testing pending |
 | Wazuh + Sysmon detection lab | Planned / in progress |
 | Detection tuning evaluation | Next |

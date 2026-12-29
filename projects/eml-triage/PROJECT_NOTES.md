@@ -20,6 +20,7 @@ It is not a virus scanner or a final verdict. It is a triage aid. A human analys
 8. Flag dangerous double extensions.
 9. Run header, authentication, link, and attachment checks and produce findings.
 10. Optionally return the whole report as JSON for scripts.
+11. Optionally summarize every `.eml` in a directory as CSV or JSON.
 
 ## Key ideas
 
@@ -77,6 +78,16 @@ The tool does not just print fields; it explains why they matter:
 
 Each finding has a severity. The verdict hint is HIGH if there is any high finding, MEDIUM if there are two or more medium findings, otherwise LOW. It is a triage hint, not a verdict.
 
+### Bulk mode
+
+`--dir` reads every `.eml` file directly inside a directory. Each message is reduced by `summarize_report` to one row:
+
+```text
+file, from, reply_to, spf, dkim, dmarc, verdict_hint, finding_count, attachment_count
+```
+
+CSV is the default; `--json` gives a JSON array instead. A file that cannot be parsed prints an error to stderr, is skipped, and makes the final exit code 1.
+
 ## Code map
 
 | Function | Job |
@@ -98,6 +109,10 @@ Each finding has a severity. The verdict hint is HIGH if there is any high findi
 | `get_findings` | Derive severity-tagged findings from the parsed message. |
 | `get_verdict_hint` | Roll findings up into LOW/MEDIUM/HIGH. |
 | `build_report` | Build a JSON-serialisable report. |
+| `summarize_report` | Reduce a report to the bulk-mode row. |
+| `find_eml_files` | Find `.eml` files in one directory. |
+| `write_csv` | Write summary rows as CSV. |
+| `run_bulk` | Analyze a directory and output CSV or JSON. |
 
 ## Why the design choices were made
 
@@ -114,6 +129,7 @@ Each finding has a severity. The verdict hint is HIGH if there is any high findi
 - It does not open or detonate attachments.
 - It does not execute attachments; it only hashes them.
 - `get_auth_verdicts` keeps only the last verdict per mechanism; use `get_auth_results` when all values matter (findings and JSON do).
+- Bulk mode is non-recursive and reads only `.eml` files in the directory.
 - Findings are heuristics; the verdict hint is advisory.
 - The sample is synthetic.
 
@@ -121,13 +137,14 @@ Each finding has a severity. The verdict hint is HIGH if there is any high findi
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON. I wrote twelve tests to make sure the behavior stays correct, including benign and forwarded messages to check for false positives. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON, or a folder of `.eml` files can be summarized to CSV/JSON. I wrote fifteen tests to make sure the behavior stays correct, including benign and forwarded messages to check for false positives. It is a triage aid, not a final verdict.
 
 **Short demo:**
 
 ```bash
 python3 projects/eml-triage/analyze.py samples/phish.example.eml
 python3 projects/eml-triage/analyze.py samples/phish.example.eml --json
+python3 projects/eml-triage/analyze.py --dir samples/ --csv
 python3 projects/eml-triage/test_analyze.py -v
 ```
 
@@ -138,7 +155,8 @@ When you demo it, point at:
 3. One suspicious URL, defanged.
 4. The `Secure_Message.pdf.exe` double-extension flag.
 5. The attachment SHA-256 hash and the JSON report.
-6. The passing tests.
+6. The bulk CSV summary.
+7. The passing tests.
 
 ## Likely questions and answers
 
@@ -160,7 +178,7 @@ Analysts share findings in tickets and chats. Defanging prevents accidental clic
 
 **What would you add next?**
 
-Bulk mode (a folder of `.eml` files to CSV/JSON), a GitHub Actions test workflow, and then safe URL expansion.
+A GitHub Actions test workflow, then safe URL expansion.
 
 ## Honest note
 
