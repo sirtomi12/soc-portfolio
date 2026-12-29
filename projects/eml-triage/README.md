@@ -128,7 +128,6 @@ This is a triage aid, not a verdict.
 
 ## Next steps
 
-- Add a GitHub Actions workflow to run the tests on every push
 - Add URL expansion through a safe service
 - Keep adding labelled samples for edge cases
 

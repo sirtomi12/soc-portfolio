@@ -178,7 +178,7 @@ Analysts share findings in tickets and chats. Defanging prevents accidental clic
 
 **What would you add next?**
 
-A GitHub Actions test workflow, then safe URL expansion.
+Safe URL expansion and more labelled edge-case samples.
 
 ## Honest note
 
