@@ -1,0 +1,19 @@
+Return-Path: <mary@example.org>
+Received: from mail.example.org (mail.example.org [203.0.113.60])
+	by mx.example-corp.com with ESMTPS id 5A6B7C
+	for <analyst@example-corp.com>; Thu, 10 Dec 2026 15:20:00 +0100
+From: "Mary" <mary@example.org>
+Reply-To: <mary@example.org>
+To: analyst@example-corp.com
+Subject: Quick question
+Date: Thu, 10 Dec 2026 15:19:55 +0100
+Message-ID: <20261210151955.67890@example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Can you confirm the meeting time tomorrow?
+
+Thanks,
+Mary

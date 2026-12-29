@@ -4,7 +4,7 @@ A small Python tool for first-pass phishing email triage.
 
 It reads a suspicious `.eml` and prints the clues an analyst checks first: headers, SPF/DKIM/DMARC results, the Received chain, URLs, and attachments.
 
-**Status:** working; 15 tests passing. Uses only the Python standard library.
+**Status:** working; 17 tests passing. Uses only the Python standard library.
 
 [![Tests](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml/badge.svg)](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml)
 
@@ -97,7 +97,7 @@ python3 projects/eml-triage/test_analyze.py -v
 
 The suite runs in GitHub Actions on every push (Python 3.11 and 3.12).
 
-The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite includes a benign message and a forwarded message where SPF fails while DKIM and DMARC pass. Bulk CSV/JSON output and continuing after a bad file are covered too.
+The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite includes a benign message, a forwarded message where SPF fails while DKIM and DMARC pass, a message with no `Authentication-Results` header, and a benign message with a `.zip` attachment. Bulk CSV/JSON output and continuing after a bad file are covered too.
 
 ## How it works
 

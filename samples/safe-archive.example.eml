@@ -1,0 +1,35 @@
+Return-Path: <jane.doe@example-corp.com>
+Received: from mail.example-corp.com (mail.example-corp.com [203.0.113.10])
+	by mx.example-corp.com with ESMTPS id 7C1A2B
+	for <analyst@example-corp.com>; Thu, 10 Dec 2026 14:05:12 +0100
+Authentication-Results: mx.example-corp.com;
+	spf=pass smtp.mailfrom=example-corp.com;
+	dkim=pass header.d=example-corp.com;
+	dmarc=pass header.from=example-corp.com
+From: "Jane Doe" <jane.doe@example-corp.com>
+Reply-To: <jane.doe@example-corp.com>
+To: analyst@example-corp.com
+Subject: December report
+Date: Thu, 10 Dec 2026 14:05:00 +0100
+Message-ID: <20261210140500.24680@example-corp.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-REPORT"
+
+--BOUNDARY-REPORT
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+The December report is attached.
+
+Thanks,
+Jane
+
+--BOUNDARY-REPORT
+Content-Type: application/zip; name="report.zip"
+Content-Disposition: attachment; filename="report.zip"
+Content-Transfer-Encoding: base64
+
+UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==
+
+--BOUNDARY-REPORT--

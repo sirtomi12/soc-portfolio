@@ -137,7 +137,7 @@ CSV is the default; `--json` gives a JSON array instead. A file that cannot be p
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON, or a folder of `.eml` files can be summarized to CSV/JSON. I wrote fifteen tests to make sure the behavior stays correct, including benign and forwarded messages to check for false positives. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON, or a folder of `.eml` files can be summarized to CSV/JSON. I wrote seventeen tests to make sure the behavior stays correct, including benign, forwarded, missing-auth, and archive-attachment messages to check for false positives. It is a triage aid, not a final verdict.
 
 **Short demo:**
 

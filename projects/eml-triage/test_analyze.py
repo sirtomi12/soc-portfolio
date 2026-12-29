@@ -20,6 +20,8 @@ SAMPLES_DIR = Path(__file__).resolve().parents[2] / "samples"
 SAMPLE = SAMPLES_DIR / "phish.example.eml"
 BENIGN = SAMPLES_DIR / "benign.example.eml"
 FORWARDED = SAMPLES_DIR / "forwarded-legit.example.eml"
+MISSING_AUTH = SAMPLES_DIR / "missing-auth.example.eml"
+SAFE_ARCHIVE = SAMPLES_DIR / "safe-archive.example.eml"
 ANALYZE = Path(__file__).with_name("analyze.py")
 
 
@@ -125,6 +127,32 @@ class TestEmlTriage(unittest.TestCase):
             )
         )
 
+    def test_missing_auth_header_is_reported_not_fatal(self):
+        msg = analyze.load_message(str(MISSING_AUTH))
+        report = analyze.build_report(msg, str(MISSING_AUTH))
+        self.assertEqual(report["verdict_hint"], "LOW")
+        self.assertTrue(
+            any(
+                item["severity"] == "INFO"
+                and "No Authentication-Results" in item["detail"]
+                for item in report["findings"]
+            )
+        )
+
+    def test_safe_archive_attachment_is_medium_not_high(self):
+        msg = analyze.load_message(str(SAFE_ARCHIVE))
+        report = analyze.build_report(msg, str(SAFE_ARCHIVE))
+        self.assertEqual(report["verdict_hint"], "LOW")
+        self.assertEqual(len(report["attachments"]), 1)
+        self.assertTrue(
+            any(
+                item["severity"] == "MEDIUM"
+                and "archive or executable" in item["detail"]
+                for item in report["findings"]
+            )
+        )
+        self.assertFalse(any(item["severity"] == "HIGH" for item in report["findings"]))
+
     def test_bulk_csv_mode(self):
         result = subprocess.run(
             [sys.executable, str(ANALYZE), "--dir", str(SAMPLES_DIR), "--csv"],
@@ -134,13 +162,15 @@ class TestEmlTriage(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = list(csv.DictReader(result.stdout.splitlines()))
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 5)
         by_name = {Path(row["file"]).name: row for row in rows}
         self.assertEqual(by_name["phish.example.eml"]["verdict_hint"], "HIGH")
         self.assertEqual(by_name["benign.example.eml"]["verdict_hint"], "LOW")
         self.assertEqual(
             by_name["forwarded-legit.example.eml"]["verdict_hint"], "MEDIUM"
         )
+        self.assertEqual(by_name["missing-auth.example.eml"]["verdict_hint"], "LOW")
+        self.assertEqual(by_name["safe-archive.example.eml"]["verdict_hint"], "LOW")
         self.assertEqual(by_name["phish.example.eml"]["spf"], "fail")
         self.assertEqual(by_name["phish.example.eml"]["finding_count"], "8")
 
@@ -153,7 +183,7 @@ class TestEmlTriage(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(len(data), 3)
+        self.assertEqual(len(data), 5)
         self.assertIsInstance(data[0]["finding_count"], int)
         self.assertEqual(
             {row["verdict_hint"] for row in data}, {"HIGH", "LOW", "MEDIUM"}
