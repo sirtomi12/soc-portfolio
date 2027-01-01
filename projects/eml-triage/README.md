@@ -4,7 +4,7 @@ A small Python tool for first-pass phishing email triage.
 
 It reads a suspicious `.eml` and prints the clues an analyst checks first: headers, SPF/DKIM/DMARC results, the Received chain, URLs, and attachments.
 
-**Status:** working; 18 tests passing. Uses only the Python standard library.
+**Status:** working; 19 tests passing. Uses only the Python standard library.
 
 [![Tests](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml/badge.svg)](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml)
 
@@ -17,6 +17,7 @@ It reads a suspicious `.eml` and prints the clues an analyst checks first: heade
 - URLs found in text and HTML parts, defanged for safe sharing
 - Attachments, with a SHA-256 hash and a flag for dangerous double extensions
 - Header-mismatch, authentication, link and attachment findings with a verdict hint
+- Brand-impersonation findings when a known brand is in the display name but not in the From domain
 - Optional JSON output for scripts and further processing
 - Bulk mode: one summary row per `.eml` file, as CSV or JSON
 
@@ -82,6 +83,7 @@ Findings:
   [MEDIUM] Return-Path (spamrelay.ru) differs from From domain (micros0ft-support.com). Normal for mailing lists — verify.
   [MEDIUM] Message-ID domain (mailrelay.ru) does not match From domain (micros0ft-support.com).
   [INFO  ] Display name impersonates a service function: 'Microsoft 365 Security'.
+  [HIGH  ] Display name mentions 'microsoft' but the From domain (micros0ft-support.com) is not a known microsoft domain — possible brand impersonation.
   [HIGH  ] SPF did not pass: fail
   [MEDIUM] DKIM not present — no signature to verify.
   [HIGH  ] DMARC did not pass: fail
@@ -99,6 +101,8 @@ python3 projects/eml-triage/test_analyze.py -v
 The suite runs in GitHub Actions on every push (Python 3.11 and 3.12).
 
 The tests check authentication verdicts, the Received chain and its parsed hops, URL extraction and defanging, HTML link extraction, double-extension detection, attachment hashing, the JSON report, the mismatch findings, and that ordinary files are not flagged. The sample suite includes a benign message, a forwarded message where SPF fails while DKIM and DMARC pass, a message with no `Authentication-Results` header, and a benign message with a `.zip` attachment. Bulk CSV/JSON output and continuing after a bad file are covered too.
+
+Brand impersonation is checked against a short mapping of brand names to their legitimate domains (`BRAND_DOMAINS`). A name like "Home Depot" with a From domain of `teckbe.com` is reported as HIGH; "Home Depot" from `homedepot.com` is not. The list is deliberately small and low-ambiguity (no brand that is a common first name), so it will miss brands it does not know and can be noisy if a brand sends through a third-party platform.
 
 ## How it works
 

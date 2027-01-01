@@ -30,6 +30,37 @@ IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 FROM_HOP_RE = re.compile(r"\bfrom\s+([^\s;()]+)", re.IGNORECASE)
 ARCHIVE_OR_EXECUTABLE_TYPES = {"application/zip", "application/x-msdownload"}
 AUTH_FAILURES = {"fail", "softfail", "temperror", "permerror"}
+# Brand name -> domains that legitimately send mail for it. Keep this short and
+# low-ambiguity; a brand in the display name with an unrelated From domain is a
+# strong impersonation signal.
+BRAND_DOMAINS = {
+    "microsoft": (
+        "microsoft.com", "microsoftonline.com", "office.com",
+        "office365.com", "outlook.com", "live.com",
+    ),
+    "office 365": ("microsoft.com", "office.com", "office365.com", "microsoftonline.com"),
+    "outlook": ("microsoft.com", "outlook.com", "office.com"),
+    "onedrive": ("microsoft.com", "onedrive.com", "live.com"),
+    "home depot": ("homedepot.com",),
+    "paypal": ("paypal.com",),
+    "amazon": ("amazon.com", "amazonaws.com"),
+    "apple": ("apple.com", "icloud.com"),
+    "google": ("google.com", "googlemail.com", "gmail.com", "youtube.com"),
+    "netflix": ("netflix.com",),
+    "dhl": ("dhl.com", "dhl.de"),
+    "fedex": ("fedex.com",),
+    "usps": ("usps.com",),
+    "docusign": ("docusign.com", "docusign.net"),
+    "dropbox": ("dropbox.com",),
+    "adobe": ("adobe.com",),
+    "linkedin": ("linkedin.com",),
+    "github": ("github.com",),
+    "coinbase": ("coinbase.com",),
+    "venmo": ("venmo.com",),
+    "irs": ("irs.gov",),
+    "social security administration": ("ssa.gov",),
+    "wells fargo": ("wellsfargo.com",),
+}
 
 HIGH, MEDIUM, INFO = "HIGH", "MEDIUM", "INFO"
 SUMMARY_FIELDS = (
@@ -100,6 +131,27 @@ def domain_of(address: str) -> str:
     if "@" not in address:
         return ""
     return address.rsplit("@", 1)[1].strip().lower().strip(">")
+
+
+def find_brand_mismatch(display_name: str, from_domain: str) -> str | None:
+    """Return a brand named in the display name when the From domain is unrelated."""
+    if not display_name or not from_domain:
+        return None
+    name = display_name.lower()
+    for brand, expected_domains in BRAND_DOMAINS.items():
+        if not re.search(r"\b" + re.escape(brand) + r"\b", name):
+            continue
+        if any(
+            from_domain == domain or from_domain.endswith("." + domain)
+            for domain in expected_domains
+        ):
+            continue
+        # Also accept brand-owned domains in other TLDs (paypal.co.uk, amazon.de).
+        key = brand.replace(" ", "")
+        if any(key in label for label in from_domain.split(".")):
+            continue
+        return brand
+    return None
 
 
 def get_originating_ips(msg) -> list[str]:
@@ -299,6 +351,16 @@ def get_findings(msg) -> list[tuple[str, str]]:
     ):
         findings.append(
             (INFO, f"Display name impersonates a service function: '{from_name}'.")
+        )
+    brand = find_brand_mismatch(from_name, from_domain)
+    if brand:
+        findings.append(
+            (
+                HIGH,
+                f"Display name mentions '{brand}' but the From domain "
+                f"({from_domain}) is not a known {brand} domain — "
+                "possible brand impersonation.",
+            )
         )
 
     auth = get_auth_results(msg)

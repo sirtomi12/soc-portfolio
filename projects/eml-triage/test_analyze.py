@@ -108,6 +108,24 @@ class TestEmlTriage(unittest.TestCase):
             analyze.show_headers(msg)
         self.assertIn("103[.]234[.]236[.]83", out.getvalue())
 
+    def test_brand_impersonation_is_flagged(self):
+        self.assertEqual(
+            analyze.find_brand_mismatch("Thank you! Home Depot", "teckbe.com"),
+            "home depot",
+        )
+        self.assertEqual(
+            analyze.find_brand_mismatch("Microsoft 365 Security", "micros0ft-support.com"),
+            "microsoft",
+        )
+        self.assertIsNone(analyze.find_brand_mismatch("Home Depot", "homedepot.com"))
+        self.assertIsNone(analyze.find_brand_mismatch("Jane Doe", "example-corp.com"))
+        self.assertTrue(
+            any(
+                level == "HIGH" and "brand impersonation" in detail
+                for level, detail in analyze.get_findings(self.msg)
+            )
+        )
+
     def test_multiple_authentication_headers_and_html_links(self):
         raw = (
             b"From: A <a@example.com>\r\n"
@@ -187,7 +205,7 @@ class TestEmlTriage(unittest.TestCase):
         self.assertEqual(by_name["missing-auth.example.eml"]["verdict_hint"], "LOW")
         self.assertEqual(by_name["safe-archive.example.eml"]["verdict_hint"], "LOW")
         self.assertEqual(by_name["phish.example.eml"]["spf"], "fail")
-        self.assertEqual(by_name["phish.example.eml"]["finding_count"], "8")
+        self.assertEqual(by_name["phish.example.eml"]["finding_count"], "9")
 
     def test_bulk_json_mode(self):
         result = subprocess.run(
