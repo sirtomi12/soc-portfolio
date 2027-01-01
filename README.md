@@ -16,8 +16,9 @@ A dependency-free Python tool that reads a suspicious `.eml` and prints the clue
 - SPF, DKIM, and DMARC verdicts,
 - the Received chain, oldest first,
 - defanged URLs,
+- any `X-Originating-IP` value, shown defanged,
 - attachments, with SHA-256 hashes and dangerous double extensions flagged,
-- header, authentication, link and attachment findings with a verdict hint,
+- header, authentication, brand-impersonation, link and attachment findings with a verdict hint,
 - optional JSON output,
 - bulk mode: a folder of `.eml` files to CSV or JSON.
 
@@ -43,12 +44,17 @@ python3 projects/eml-triage/test_analyze.py -v
 - [Phishing triage playbook](playbooks/phishing-triage.md)
 - [Writeup template](templates/writeup-template.md)
 
+## Labs
+
+- [Lab 01 — first-pass triage of a Microsoft 365 credential phish](labs/01-email-phishing/README.md)
+
 ## Status
 
 | Project | Status |
 |---|---|
-| Phishing `.eml` analyzer | Completed; 17 tests passing |
-| Sigma detection rules | Drafted; telemetry testing pending |
+| Phishing `.eml` analyzer | Completed; 19 tests passing |
+| Sigma/KQL detection rules | Published; telemetry testing pending |
+| Lab writeups | 1 completed |
 | Wazuh + Sysmon detection lab | Planned / in progress |
 | Detection tuning evaluation | Next |
 
