@@ -93,6 +93,21 @@ class TestEmlTriage(unittest.TestCase):
         self.assertEqual(len(hops), 3)
         self.assertIn("192.0.2.19", hops[0]["ips"])
 
+    def test_originating_ip_is_extracted_and_defanged(self):
+        raw = (
+            b"From: A <a@example.com>\r\n"
+            b"X-Originating-IP: [103.234.236.83]\r\n"
+            b"Content-Type: text/plain\r\n\r\nhello"
+        )
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertEqual(analyze.get_originating_ips(msg), ["103.234.236.83"])
+        report = analyze.build_report(msg, "inline")
+        self.assertEqual(report["originating_ips"], ["103.234.236.83"])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            analyze.show_headers(msg)
+        self.assertIn("103[.]234[.]236[.]83", out.getvalue())
+
     def test_multiple_authentication_headers_and_html_links(self):
         raw = (
             b"From: A <a@example.com>\r\n"

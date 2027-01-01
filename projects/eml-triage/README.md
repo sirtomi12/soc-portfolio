@@ -4,13 +4,14 @@ A small Python tool for first-pass phishing email triage.
 
 It reads a suspicious `.eml` and prints the clues an analyst checks first: headers, SPF/DKIM/DMARC results, the Received chain, URLs, and attachments.
 
-**Status:** working; 17 tests passing. Uses only the Python standard library.
+**Status:** working; 18 tests passing. Uses only the Python standard library.
 
 [![Tests](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml/badge.svg)](https://github.com/sirtomi12/soc-portfolio/actions/workflows/tests.yml)
 
 ## What it prints
 
 - From, To, Subject, Reply-To, and Return-Path
+- Any `X-Originating-IP` / `X-Sender-IP` / `X-Source-IP` value, shown defanged
 - SPF, DKIM, and DMARC verdicts from `Authentication-Results`
 - The Received chain, oldest hop first
 - URLs found in text and HTML parts, defanged for safe sharing
@@ -114,6 +115,16 @@ The tests check authentication verdicts, the Received chain and its parsed hops,
 ## False positives
 
 Forwarded mail often fails SPF because the forwarding server is not in the original domain's SPF record. If DKIM and DMARC still pass, the tool reports the SPF/DKIM failure at MEDIUM with a note instead of treating it as HIGH. `samples/benign.example.eml` should stay LOW; `samples/forwarded-legit.example.eml` should stay at MEDIUM or below. The verdict hint is still advisory.
+
+## Origin IP
+
+When the message carries `X-Originating-IP` (or `X-Sender-IP` / `X-Source-IP`), the header block prints it defanged:
+
+```text
+Origin IP   : 103[.]234[.]236[.]83
+```
+
+The JSON report lists the raw value(s) under `originating_ips`. Treat it as a client-supplied claim and corroborate it against the Received chain — a sender can put anything in a header — so the tool reports it but does not add a finding or score it.
 
 ## Limitations
 

@@ -11,7 +11,7 @@ It is not a virus scanner or a final verdict. It is a triage aid. A human analys
 ## The flow
 
 1. Read the raw `.eml` with Python's standard `email` parser.
-2. Print the main headers.
+2. Print the main headers, plus any `X-Originating-IP` value defanged.
 3. Read `Authentication-Results` and extract SPF, DKIM, and DMARC verdicts.
 4. Print the `Received` chain oldest-first.
 5. Walk the text and HTML parts and extract URLs.
@@ -96,6 +96,7 @@ CSV is the default; `--json` gives a JSON array instead. A file that cannot be p
 | `get_auth_results` | Collect every auth verdict from all `Authentication-Results` headers. |
 | `get_auth_verdicts` | Last verdict per mechanism (compatibility helper). |
 | `first_address` / `domain_of` | Parse address headers and extract domains. |
+| `get_originating_ips` | Return client-claimed origin IPs from `X-Originating-IP` style headers. |
 | `show_headers` | Print the main headers. |
 | `get_received_chain` | Return the Received headers oldest-first. |
 | `get_received_hops` | Parse the sender and IPs from each hop. |
@@ -130,6 +131,7 @@ CSV is the default; `--json` gives a JSON array instead. A file that cannot be p
 - It does not execute attachments; it only hashes them.
 - `get_auth_verdicts` keeps only the last verdict per mechanism; use `get_auth_results` when all values matter (findings and JSON do).
 - Bulk mode is non-recursive and reads only `.eml` files in the directory.
+- `X-Originating-IP` and similar headers are client-supplied and can be forged; the tool shows them but does not score them.
 - Findings are heuristics; the verdict hint is advisory.
 - The sample is synthetic.
 
@@ -137,7 +139,7 @@ CSV is the default; `--json` gives a JSON array instead. A file that cannot be p
 
 **30-second version:**
 
-> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers, collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON, or a folder of `.eml` files can be summarized to CSV/JSON. I wrote seventeen tests to make sure the behavior stays correct, including benign, forwarded, missing-auth, and archive-attachment messages to check for false positives. It is a triage aid, not a final verdict.
+> I built a Python tool that parses a suspicious `.eml` and prints the clues an analyst checks first. It reads the headers (including any `X-Originating-IP`, defanged), collects SPF/DKIM/DMARC verdicts, walks the Received chain, extracts and defangs URLs, hashes attachments, flags double extensions, and surfaces header, authentication, link, and attachment findings with a verdict hint. The report can also be printed as JSON, or a folder of `.eml` files can be summarized to CSV/JSON. I wrote eighteen tests to make sure the behavior stays correct, including benign, forwarded, missing-auth, and archive-attachment messages to check for false positives. It is a triage aid, not a final verdict.
 
 **Short demo:**
 

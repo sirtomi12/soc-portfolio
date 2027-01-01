@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 HEADERS = ("From", "To", "Subject", "Reply-To", "Return-Path")
+ORIGIN_IP_HEADERS = ("X-Originating-IP", "X-Sender-IP", "X-Source-IP")
 AUTH_RE = re.compile(
     r"\b(spf|dkim|dmarc|compauth|arc)\s*=\s*([a-z]+)", re.IGNORECASE
 )
@@ -101,9 +102,23 @@ def domain_of(address: str) -> str:
     return address.rsplit("@", 1)[1].strip().lower().strip(">")
 
 
+def get_originating_ips(msg) -> list[str]:
+    """Return client-claimed origin IPs from X-Originating-IP style headers."""
+    ips: list[str] = []
+    for header in ORIGIN_IP_HEADERS:
+        for value in msg.get_all(header, []):
+            for ip in IP_RE.findall(str(value)):
+                if ip not in ips:
+                    ips.append(ip)
+    return ips
+
+
 def show_headers(msg) -> None:
     for name in HEADERS:
         print(f"{name:12}: {msg.get(name, '(missing)')}")
+    origin_ips = get_originating_ips(msg)
+    if origin_ips:
+        print(f"{'Origin IP':12}: {', '.join(defang(ip) for ip in origin_ips)}")
 
 
 def get_received_chain(msg) -> list[str]:
@@ -374,6 +389,7 @@ def build_report(msg, path: str) -> dict:
     return {
         "file": path,
         "headers": headers,
+        "originating_ips": get_originating_ips(msg),
         "authentication": get_auth_results(msg),
         "received_chain": get_received_chain(msg),
         "received_hops": get_received_hops(msg),
