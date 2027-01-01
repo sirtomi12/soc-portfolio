@@ -1,0 +1,64 @@
+title: Office Application Spawns Shell After Document Open
+id: 8f2c1b40-6a7d-4c11-9c3e-2b5f7d1a9e04
+status: experimental
+description: >
+  Detects a Microsoft Office process spawning a command interpreter or scripting
+  host. This is the classic second stage of a malicious-document phishing chain:
+  the user opens an attachment, a macro or exploit fires, and Office hands control
+  to PowerShell, cmd, wscript, or mshta.
+references:
+  - https://attack.mitre.org/techniques/T1566/001/
+  - https://attack.mitre.org/techniques/T1059/
+  - https://attack.mitre.org/techniques/T1204/002/
+author: SOC Portfolio
+date: 2026/12/03
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.execution
+  - attack.t1059
+  - attack.t1204.002
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\onenote.exe'
+  selection_child:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\cmd.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+      - '\certutil.exe'
+  condition: selection_parent and selection_child
+fields:
+  - ParentImage
+  - Image
+  - CommandLine
+  - User
+  - Computer
+falsepositives:
+  - Legitimate business macros that call a script (document generation, ERP add-ins)
+  - Add-ins and document-management tools that shell out
+  - Software deployment pushing macros that trigger installers
+level: high
+
+# TUNING NOTES
+# 1. Baseline first. Run the rule in audit mode for one week and collect every
+#    hit. In most corporates the true-positive rate is low and a handful of
+#    finance/ERP documents create the noise.
+# 2. If a legitimate parent/child pair dominates the results, add it as an
+#    exception with a named owner and an expiry date, not a permanent blind spot.
+# 3. Correlate with the email gateway: a hit is far more actionable when the
+#    same user received an attachment in the previous 10 minutes.
+# 4. Do not lower the level to medium to reduce alert volume. Fix the noise.

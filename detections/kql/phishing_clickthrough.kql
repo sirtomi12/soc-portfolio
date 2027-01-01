@@ -1,0 +1,66 @@
+// ---------------------------------------------------------------------------
+// Phishing click-through after failed authentication
+// Platform : Microsoft Defender XDR (Advanced Hunting)
+// Tables   : EmailEvents, UrlClickEvents
+// Mapped   : T1566.001 (Spearphishing Attachment/Link), T1204.001 (User Execution)
+// ---------------------------------------------------------------------------
+// Purpose: find inbound mail that failed sender authentication AND was clicked
+// through by a user. That combination is the highest-value tier-1 alert: the
+// attacker's infrastructure is exposed and a human already took the bait.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+let suspicious_auth = EmailEvents
+    | where Timestamp > ago(lookback)
+    | where EmailDirection == "Inbound"
+    | where AuthenticationDetails has_any ("SPF:fail", "SPF:softfail", "DKIM:fail", "DMARC:fail")
+    | project
+        NetworkMessageId,
+        ReceivedTime = Timestamp,
+        SenderFromAddress,
+        SenderFromDomain,
+        RecipientEmailAddress,
+        Subject,
+        DeliveryAction,
+        ThreatTypes,
+        AuthenticationDetails;
+let clicked = UrlClickEvents
+    | where Timestamp > ago(lookback)
+    | where ActionType in ("Allowed", "AllowedWithClickThrough") or IsClickedThrough == true
+    | project
+        NetworkMessageId,
+        ClickTime = Timestamp,
+        AccountUpn,
+        Url,
+        ClickAction = ActionType,
+        IsClickedThrough;
+suspicious_auth
+| join kind=inner clicked on NetworkMessageId
+| project
+    ClickTime,
+    AccountUpn,
+    SenderFromAddress,
+    SenderFromDomain,
+    Subject,
+    Url,
+    ClickAction,
+    IsClickedThrough,
+    DeliveryAction,
+    ThreatTypes,
+    AuthenticationDetails,
+    NetworkMessageId
+| order by ClickTime desc
+
+// ---------------------------------------------------------------------------
+// TUNING
+// - Start at 7d. If hit volume is unmanageable, first exclude internal
+//   marketing senders and known bulk-mail domains rather than shortening the
+//   window; short windows hide slow campaigns.
+// - 'DeliveryAction' of Blocked with a click event is worth escalating anyway:
+//   it means a user clicked a URL in mail that the filter tried to stop.
+// - Add a second stage that joins EmailPostDeliveryEvents to see whether the
+//   message was later ZAP'd (zero-hour auto purge) — that tells you if the
+//   platform already cleaned up or a human still needs to act.
+// - Then pivot: same SenderFromDomain over 30d, same Url host over 30d, and
+//   any other recipient of the same NetworkMessageId.
+// ---------------------------------------------------------------------------

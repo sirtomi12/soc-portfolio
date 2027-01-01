@@ -1,0 +1,58 @@
+title: Inbox Forwarding Rule Created via PowerShell
+id: 3d9e7c22-1b48-4f6a-8e05-c7a2d4b91f38
+status: experimental
+description: >
+  Detects creation or modification of an Outlook inbox rule that forwards or
+  redirects mail, executed through PowerShell. Attackers who gain mailbox access
+  after a phishing or token-theft campaign use hidden forwarding rules to
+  silently exfiltrate mail, including password resets and invoices.
+references:
+  - https://attack.mitre.org/techniques/T1114/003/
+  - https://learn.microsoft.com/en-us/powershell/module/exchange/new-inboxrule
+author: SOC Portfolio
+date: 2026/12/03
+tags:
+  - attack.collection
+  - attack.t1114.003
+  - attack.persistence
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_image:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  selection_rule_cmdlet:
+    CommandLine|contains:
+      - 'New-InboxRule'
+      - 'Set-InboxRule'
+      - 'New-TransportRule'
+  selection_forward_action:
+    CommandLine|contains:
+      - 'ForwardTo'
+      - 'RedirectTo'
+      - 'ForwardAsAttachmentTo'
+  condition: selection_image and selection_rule_cmdlet and selection_forward_action
+fields:
+  - Image
+  - CommandLine
+  - User
+  - Computer
+falsepositives:
+  - Helpdesk and messaging administrators running onboarding scripts
+  - Legitimate mail-flow automation that provisions forwarding rules
+level: high
+
+# WHY THIS MATTERS
+# Post-phishing persistence is often missed because analysts close the ticket
+# once the malicious email is purged. The forwarding rule survives the cleanup
+# and keeps leaking mail for weeks. Always check for rules during response.
+#
+# TUNING NOTES
+# 1. Restrict to non-admin users where the environment allows it; admin scripts
+#    will otherwise dominate the results.
+# 2. Pair with the Office 365 audit event 'New-InboxRule' if you ingest Unified
+#    Audit Log, which catches rules created from the web UI as well.
+# 3. Watch for the "keyword + delete" pattern: rules that move mail matching
+#    'invoice', 'payment', or 'password' into RSS Feeds or Archive.
